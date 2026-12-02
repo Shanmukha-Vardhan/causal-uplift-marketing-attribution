@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Causal Uplift & Attribution Simulator | MSBA Executive Suite</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg: #ffffff;
+            --text-main: #0a0a0a;
+            --text-muted: #737373;
+            --border: #e5e5e5;
+            --border-dark: #171717;
+            --black: #000000;
+            --gray-100: #f5f5f5;
+            --gray-200: #e5e5e5;
+            --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background-color: var(--bg);
+            color: var(--text-main);
+            font-family: var(--font-sans);
+            line-height: 1.5;
+            padding: 40px 24px;
+        }
+        .container { max-width: 1200px; margin: 0 auto; }
+        header {
+            border-bottom: 2px solid var(--border-dark);
+            padding-bottom: 24px;
+            margin-bottom: 32px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+        }
+        .header-title h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.03em; text-transform: uppercase; }
+        .header-title p { font-size: 13px; color: var(--text-muted); margin-top: 4px; font-family: var(--font-mono); }
+        .header-badge {
+            font-family: var(--font-mono); font-size: 11px; text-transform: uppercase;
+            border: 1px solid var(--border-dark); padding: 6px 12px; background: var(--black); color: var(--bg); font-weight: 600;
+        }
+        .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 32px; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 32px; }
+        .card { border: 1px solid var(--border); padding: 20px; background: var(--bg); }
+        .card-header { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); font-family: var(--font-mono); margin-bottom: 8px; }
+        .card-value { font-size: 30px; font-weight: 700; letter-spacing: -0.04em; font-family: var(--font-mono); }
+        .card-subtext { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+        .simulator-box { border: 2px solid var(--border-dark); padding: 28px; margin-bottom: 32px; }
+        .box-title { font-size: 15px; font-weight: 700; text-transform: uppercase; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }
+        .box-title span { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); font-weight: normal; }
+        .slider-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-bottom: 28px; }
+        .control-group label { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 8px; font-family: var(--font-mono); }
+        input[type="range"] { -webkit-appearance: none; width: 100%; height: 4px; background: var(--gray-200); outline: none; }
+        input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; background: var(--black); cursor: pointer; }
+        .results-banner { background: var(--gray-100); border: 1px solid var(--border); padding: 20px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+        .res-label { font-size: 10px; text-transform: uppercase; font-family: var(--font-mono); color: var(--text-muted); margin-bottom: 4px; }
+        .res-num { font-size: 24px; font-weight: 700; font-family: var(--font-mono); letter-spacing: -0.03em; }
+        .res-uplift { font-size: 11px; font-family: var(--font-mono); font-weight: 600; margin-top: 2px; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th { text-align: left; padding: 10px 12px; border-bottom: 2px solid var(--border-dark); font-size: 11px; text-transform: uppercase; font-family: var(--font-mono); }
+        td { padding: 10px 12px; border-bottom: 1px solid var(--border); font-family: var(--font-mono); }
+        .badge { display: inline-block; padding: 3px 8px; font-size: 11px; font-family: var(--font-mono); font-weight: 600; border: 1px solid var(--border-dark); }
+        .badge-dark { background: var(--black); color: var(--bg); }
+        .chart-wrapper { position: relative; height: 280px; width: 100%; }
+        footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <div class="header-title">
+            <h1>Causal Uplift & Attribution Cockpit</h1>
+            <p>MSBA Decision Analytics // 3-Arm Randomized Experiment (64,000 Customers)</p>
+        </div>
+        <div class="header-badge">Meta-Learner: X-Learner (AUUC +43.51)</div>
+    </header>
+
+    <div class="grid-4">
+        <div class="card">
+            <div class="card-header">Holdout Evaluation Base</div>
+            <div class="card-value">{{ total_holdout }}</div>
+            <div class="card-subtext">30% stratified RCT split</div>
+        </div>
+        <div class="card">
+            <div class="card-header">Incremental Visit Lift (ATE)</div>
+            <div class="card-value">{{ ate_visit_pp }} pp</div>
+            <div class="card-subtext">Email vs. Control baseline</div>
+        </div>
+        <div class="card">
+            <div class="card-header">Incremental Conv Lift (ATE)</div>
+            <div class="card-value">{{ ate_conv_pp }} pp</div>
+            <div class="card-subtext">Statistically significant (p &lt; 1e-9)</div>
+        </div>
+        <div class="card">
+            <div class="card-header">Incremental Spend / User</div>
+            <div class="card-value">{{ ate_spend }}</div>
+            <div class="card-subtext">Average treatment revenue lift</div>
+        </div>
+    </div>
+
+    <div class="simulator-box">
+        <div class="box-title">
+            Prescriptive Budget & Targeting Simulator
+            <span>Compare Causal Uplift vs. Propensity Targeting</span>
+        </div>
+        <div class="slider-grid">
+            <div class="control-group">
+                <label>Targeting Depth (%) <span id="val-pct">30%</span></label>
+                <input type="range" id="input-pct" min="10" max="100" step="5" value="30" oninput="runSimulation()">
+            </div>
+            <div class="control-group">
+                <label>Touchpoint Cost ($) <span id="val-cost">$0.25</span></label>
+                <input type="range" id="input-cost" min="0.05" max="0.60" step="0.05" value="0.25" oninput="runSimulation()">
+            </div>
+            <div class="control-group">
+                <label>Gross Margin (%) <span id="val-margin">50%</span></label>
+                <input type="range" id="input-margin" min="20" max="80" step="5" value="50" oninput="runSimulation()">
+            </div>
+        </div>
+
+        <div class="results-banner">
+            <div>
+                <div class="res-label">Customers Targeted</div>
+                <div class="res-num" id="out-count">--</div>
+                <div class="res-uplift" id="out-visit-lift">-- pp visit lift</div>
+            </div>
+            <div>
+                <div class="res-label">Campaign Budget</div>
+                <div class="res-num" id="out-cost">--</div>
+                <div class="res-uplift">Total outreach spend</div>
+            </div>
+            <div>
+                <div class="res-label">Incremental Gross Margin</div>
+                <div class="res-num" id="out-gross">--</div>
+                <div class="res-uplift">Causal margin generated</div>
+            </div>
+            <div>
+                <div class="res-label">Net Incremental Profit</div>
+                <div class="res-num" id="out-net">--</div>
+                <div class="res-uplift" id="out-delta">-- vs propensity</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid-2">
+        <div class="card">
+            <div class="box-title">Visit Lift Curve: Uplift vs. Propensity <span>Holdout Deciles</span></div>
+            <div class="chart-wrapper"><canvas id="upliftChart"></canvas></div>
+        </div>
+        <div class="card">
+            <div class="box-title">Multi-Arm Optimal Creative Policy <span>Mens vs. Womens vs. Suppress</span></div>
+            <table>
+                <thead>
+                    <tr><th>Assigned Arm</th><th>Customers</th><th>Share</th><th>Mens Lift</th><th>Womens Lift</th></tr>
+                </thead>
+                <tbody>
+                    {% for a in arm_policy %}
+                    <tr>
+                        <td><span class="badge {% if 'Mens' in a.arm %}badge-dark{% endif %}">{{ a.arm }}</span></td>
+                        <td>{{ a.count }}</td>
+                        <td>{{ a.share }}%</td>
+                        <td>{{ a.avg_mens_lift }} pp</td>
+                        <td>{{ a.avg_womens_lift }} pp</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="box-title">4 Uplift Quadrants (Out-of-Sample Observed Lift) <span>X-Learner Segmentation</span></div>
+        <table>
+            <thead>
+                <tr><th>Quadrant</th><th>Customers</th><th>Share</th><th>Ctrl Visit %</th><th>Treat Visit %</th><th>Actual Visit Lift</th><th>Spend Lift</th></tr>
+            </thead>
+            <tbody>
+                {% for q in quadrants %}
+                <tr>
+                    <td><strong>{{ q.name }}</strong></td>
+                    <td>{{ q.count }}</td>
+                    <td>{{ q.share }}%</td>
+                    <td>{{ q.ctrl_visit }}%</td>
+                    <td>{{ q.treat_visit }}%</td>
+                    <td>+{{ q.visit_lift }} pp</td>
+                    <td>${{ q.spend_lift }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <footer>
+        <div>MSBA Project 2 // Marketing Attribution & Causal Uplift Modeling</div>
+        <div>Python, SQLite, Scikit-Learn Meta-Learners & Chart.js</div>
+    </footer>
+</div>
+
+<script>
+let upliftChart = null;
+function runSimulation() {
+    const pct = parseFloat(document.getElementById('input-pct').value);
+    const cost = parseFloat(document.getElementById('input-cost').value);
+    const margin = parseFloat(document.getElementById('input-margin').value);
+
+    document.getElementById('val-pct').innerText = pct + '%';
+    document.getElementById('val-cost').innerText = '$' + cost.toFixed(2);
+    document.getElementById('val-margin').innerText = margin + '%';
+
+    fetch('/api/simulate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target_pct: pct, touch_cost: cost, margin_pct: margin })
+    })
+    .then(r => r.json())
+    .then(data => {
+        const m = data.active;
+        document.getElementById('out-count').innerText = m.targeted_count.toLocaleString();
+        document.getElementById('out-visit-lift').innerText = '+' + m.visit_lift_pp + ' pp visit lift';
+        document.getElementById('out-cost').innerText = '$' + m.campaign_cost.toLocaleString();
+        document.getElementById('out-gross').innerText = '$' + m.gross_margin.toLocaleString();
+        document.getElementById('out-net').innerText = '$' + m.net_profit.toLocaleString();
+        const sign = m.vs_propensity_delta >= 0 ? '+$' : '-$';
+        document.getElementById('out-delta').innerText = sign + Math.abs(m.vs_propensity_delta).toLocaleString() + ' vs propensity';
+
+        updateChart(data.curve);
+    });
+}
+function updateChart(curve) {
+    const labels = curve.map(d => d.pct + '%');
+    const uLift = curve.map(d => d.uplift_visit_lift);
+    const pLift = curve.map(d => d.propensity_visit_lift);
+    if (upliftChart) upliftChart.destroy();
+    upliftChart = new Chart(document.getElementById('upliftChart').getContext('2d'), {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [
+                { label: 'Causal Uplift (X-Learner)', data: uLift, borderColor: '#000000', borderWidth: 2.5, tension: 0.2, pointRadius: 2 },
+                { label: 'Propensity Baseline', data: pLift, borderColor: '#888888', borderDash: [5, 5], borderWidth: 2, tension: 0.2, pointRadius: 0 }
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            scales: {
+                y: { title: { display: true, text: 'Visit Lift (pp)' } },
+                x: { title: { display: true, text: '% Base Targeted' } }
+            }
+        }
+    });
+}
+window.onload = runSimulation;
+</script>
+</body>
+</html>
